@@ -1,130 +1,134 @@
-﻿import { useState } from 'react';
-import { X, Ticket, MapPin, Calendar, Minus, Plus, CheckCircle2 } from 'lucide-react';
-import api from '../api/client';
+import { useState } from 'react';
+import { Minus, Plus, X } from 'lucide-react';
 
-export default function BookingModal({ event, onClose, onBooked }) {
+export default function BookingModal({ event, onClose, onConfirm, bookingLoading }) {
   const [tickets, setTickets] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
   if (!event) return null;
 
-  const maxSeats = event.seats_available;
-  const totalAmount = (Number(event.ticket_price) * tickets).toFixed(2);
+  const maxTickets = Math.max(1, Number(event.seats_available));
+  const totalPayable = Number(event.ticket_price) * tickets;
 
-  const handleConfirmBooking = async (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      await api.post(`/events/${event.id}/book`, { tickets: Number(tickets) });
-      onBooked(`Booked ${tickets} ticket${tickets > 1 ? 's' : ''} for ${event.name}!`);
-      onClose();
-    } catch (err) {
-      setError(err.response?.data?.error || 'Booking failed. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const formattedDate = new Date(event.event_date).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+      onClick={onClose}
+    >
+      <div
+        className="ec-glass-panel animate-modal-in w-full max-w-[420px] rounded-2xl p-6"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <span className="text-xs font-mono uppercase tracking-wider text-indigo-300">
+            <span
+              className="font-mono-tabular text-[11px] font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--accent)' }}
+            >
               {event.event_code}
             </span>
-            <h3 className="text-lg font-bold leading-snug">{event.name}</h3>
+            <h3 className="mt-1 text-lg font-bold tracking-tight">{event.name}</h3>
           </div>
+
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+            aria-label="Close modal"
+            className="rounded-lg p-1.5 transition-opacity hover:opacity-75"
+            style={{ color: 'var(--text-secondary)' }}
           >
-            <X className="w-5 h-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleConfirmBooking} className="p-6 space-y-5">
-          <div className="space-y-2 text-sm text-slate-600 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span>{event.venue}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span>
-                {new Date(event.event_date).toLocaleString('en-IN', {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                })}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Ticket className="w-4 h-4 text-indigo-600 shrink-0" />
-              <span>
-                <strong className="text-slate-900">{maxSeats}</strong> seats remaining at ₹
-                {Number(event.ticket_price).toLocaleString('en-IN')} / ticket
-              </span>
-            </div>
+        {/* Inset Summary Box */}
+        <div
+          className="mt-5 space-y-2.5 rounded-xl p-4 text-xs"
+          style={{
+            backgroundColor: 'var(--glass-inset)',
+            border: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-4">
+            <span style={{ color: 'var(--text-secondary)' }}>Venue</span>
+            <span className="text-right font-medium">{event.venue}</span>
           </div>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">
-              Select Number of Tickets
-            </label>
-            <div className="flex items-center justify-between bg-slate-100 p-2 rounded-xl">
-              <button
-                type="button"
-                disabled={tickets <= 1}
-                onClick={() => setTickets((t) => Math.max(1, t - 1))}
-                className="w-10 h-10 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 disabled:opacity-40 hover:bg-slate-50 transition"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <span className="text-xl font-bold text-slate-900">{tickets}</span>
-              <button
-                type="button"
-                disabled={tickets >= maxSeats}
-                onClick={() => setTickets((t) => Math.min(maxSeats, t + 1))}
-                className="w-10 h-10 rounded-lg bg-white shadow-sm flex items-center justify-center text-slate-700 disabled:opacity-40 hover:bg-slate-50 transition"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
+          <div className="flex items-center justify-between gap-4">
+            <span style={{ color: 'var(--text-secondary)' }}>Date &amp; Time</span>
+            <span className="font-mono-tabular font-medium">{formattedDate}</span>
           </div>
-
-          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-            <span className="text-sm font-medium text-slate-500">Total Payable</span>
-            <span className="text-2xl font-bold text-slate-900">
-              ₹{Number(totalAmount).toLocaleString('en-IN')}
+          <div className="flex items-center justify-between gap-4">
+            <span style={{ color: 'var(--text-secondary)' }}>Availability</span>
+            <span className="font-mono-tabular font-medium" style={{ color: 'var(--emerald-text)' }}>
+              {event.seats_available} seats left
             </span>
           </div>
+          <div className="flex items-center justify-between gap-4">
+            <span style={{ color: 'var(--text-secondary)' }}>Per Ticket</span>
+            <span className="font-mono-tabular font-semibold">
+              ₹{Number(event.ticket_price).toLocaleString('en-IN')}
+            </span>
+          </div>
+        </div>
 
-          <div className="flex gap-3">
+        {/* Stepper */}
+        <div className="mt-5 flex items-center justify-between">
+          <span className="text-sm font-medium">Tickets</span>
+          <div
+            className="flex items-center rounded-xl border p-1"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--glass-inset)',
+            }}
+          >
             <button
               type="button"
-              onClick={onClose}
-              className="flex-1 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition"
+              disabled={tickets <= 1}
+              onClick={() => setTickets((t) => Math.max(1, t - 1))}
+              className="flex h-7 w-7 items-center justify-center rounded-lg transition-opacity disabled:opacity-35"
             >
-              Cancel
+              <Minus className="h-3.5 w-3.5" />
             </button>
+            <span className="font-mono-tabular w-9 text-center text-sm font-bold">{tickets}</span>
             <button
-              type="submit"
-              disabled={loading || maxSeats < 1}
-              className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-sm flex items-center justify-center gap-1.5 transition shadow-md shadow-indigo-600/20"
+              type="button"
+              disabled={tickets >= maxTickets}
+              onClick={() => setTickets((t) => Math.min(maxTickets, t + 1))}
+              className="flex h-7 w-7 items-center justify-center rounded-lg transition-opacity disabled:opacity-35"
             >
-              <CheckCircle2 className="w-4 h-4" />
-              {loading ? 'Booking...' : 'Confirm Booking'}
+              <Plus className="h-3.5 w-3.5" />
             </button>
           </div>
-        </form>
+        </div>
+
+        <div
+          className="mt-5 flex items-center justify-between border-t pt-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Total Payable
+          </span>
+          <span className="font-mono-tabular text-xl font-extrabold">
+            ₹{totalPayable.toLocaleString('en-IN')}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          disabled={bookingLoading}
+          onClick={() => onConfirm(event.id, tickets)}
+          className="ec-btn-amber mt-5 w-full py-3 text-sm"
+        >
+          {bookingLoading ? 'Locking Seats...' : 'Confirm Booking'}
+        </button>
       </div>
     </div>
   );

@@ -1,72 +1,131 @@
-﻿import { Ticket, Calendar, BookmarkCheck, Shield, LogOut } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { LogOut, Moon, Sun } from 'lucide-react';
 
-export default function Navbar({ activeTab, setActiveTab }) {
-  const { user, logout } = useAuth();
-
-  const navItems = [
-    { id: 'explore', label: 'Explore Events', icon: Calendar },
-    { id: 'bookings', label: 'My Bookings', icon: BookmarkCheck },
+export default function Navbar({ user, activeTab, setActiveTab, theme, toggleTheme, onLogout }) {
+  const tabs = [
+    { id: 'explore', label: 'Explore' },
+    { id: 'bookings', label: 'My Bookings' },
+    { id: 'admin', label: 'Admin Studio' },
   ];
 
-  if (user?.role === 'admin') {
-    navItems.push({ id: 'admin', label: 'Admin Studio', icon: Shield });
-  }
+  const isReadmeAdmin = user?.role === 'admin';
 
   return (
-    <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        <div
+    <header className="ec-glass-bar sticky top-0 z-40">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <button
+          type="button"
           onClick={() => setActiveTab('explore')}
-          className="flex items-center gap-2.5 cursor-pointer"
+          className="flex items-center gap-2.5 text-left focus:outline-none"
         >
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
-            <Ticket className="w-5 h-5" />
-          </div>
-          <span className="font-bold text-lg tracking-tight text-slate-900">EventCraft</span>
-        </div>
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border"
+            style={{
+              borderColor: 'var(--border-specular)',
+              backgroundColor: 'var(--glass-inset)',
+            }}
+          >
+            <span
+              className="h-2.5 w-2.5 rounded-sm"
+              style={{ backgroundColor: 'var(--accent)' }}
+            />
+          </span>
+          <span className="text-base font-bold tracking-tight">EventCraft</span>
+        </button>
 
-        <nav className="flex items-center gap-1 sm:gap-2">
-          {navItems.map(({ id, label, icon: Icon }) => {
-            const isActive = activeTab === id;
+        <nav className="hidden items-center gap-8 md:flex">
+          {tabs.map((tab) => {
+            const active = activeTab === tab.id;
             return (
               <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className="relative py-5 text-sm font-medium transition-colors"
+                style={{
+                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                }}
               >
-                <Icon className="w-4 h-4" />
-                <span className="hidden sm:inline">{label}</span>
+                {tab.label}
+                {active && (
+                  <span
+                    className="absolute inset-x-0 bottom-0 h-0.5 rounded-full transition-all"
+                    style={{ backgroundColor: 'var(--accent)' }}
+                  />
+                )}
               </button>
             );
           })}
         </nav>
 
         <div className="flex items-center gap-3">
-          <div className="hidden md:flex flex-col items-end">
-            <span className="text-sm font-semibold text-slate-800 leading-none">{user?.name}</span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle color theme"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--glass-inset)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          <div className="hidden items-center gap-2 sm:flex">
+            <span className="text-sm font-medium">{user?.name}</span>
             <span
-              className={`mt-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                user?.role === 'admin'
-                  ? 'bg-amber-100 text-amber-800'
-                  : 'bg-slate-100 text-slate-600'
-              }`}
+              className="font-mono-tabular rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+              style={{
+                backgroundColor: isReadmeAdmin ? 'var(--accent-soft)' : 'var(--glass-inset)',
+                color: isReadmeAdmin ? 'var(--accent)' : 'var(--text-secondary)',
+                border: '1px solid var(--border-subtle)',
+              }}
             >
-              {user?.role}
+              {isReadmeAdmin ? 'ADMIN' : 'USER'}
             </span>
           </div>
+
           <button
-            onClick={logout}
-            title="Sign Out"
-            className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition"
+            type="button"
+            onClick={onLogout}
+            title="Sign out"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border transition-colors hover:opacity-80"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--glass-inset)',
+              color: 'var(--text-secondary)',
+            }}
           >
-            <LogOut className="w-5 h-5" />
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
+      </div>
+
+      <div
+        className="flex items-center justify-around border-t px-2 md:hidden"
+        style={{ borderColor: 'var(--border-subtle)' }}
+      >
+        {tabs.map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className="relative py-2.5 text-xs font-semibold"
+              style={{ color: active ? 'var(--accent)' : 'var(--text-secondary)' }}
+            >
+              {tab.label}
+              {active && (
+                <span
+                  className="absolute inset-x-0 bottom-0 h-0.5"
+                  style={{ backgroundColor: 'var(--accent)' }}
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
     </header>
   );
