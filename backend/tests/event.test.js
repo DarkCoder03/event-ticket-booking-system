@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const app = require('../src/app');
 const pool = require('../src/config/db');
 
-describe('Events API - Create & List Upcoming', () => {
+describe('Events API', () => {
   let adminToken;
   let userToken;
 
@@ -104,7 +104,6 @@ describe('Events API - Create & List Upcoming', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send(sampleEvent);
 
-      // Insert a past event directly to test filtering
       await pool.query(
         `INSERT INTO events (event_code, name, venue, category, event_date, ticket_price, seats_available)
          VALUES ('TDD-PAST-01', 'Past Concert', 'Mumbai', 'concert', '2025-01-01T10:00:00.000Z', 200, 50)`
@@ -118,6 +117,121 @@ describe('Events API - Create & List Upcoming', () => {
       const codes = res.body.events.map((e) => e.event_code);
       expect(codes).toContain('TDD-CONF-01');
       expect(codes).not.toContain('TDD-PAST-01');
+    });
+  });
+
+  describe('GET /api/events/search', () => {
+    beforeEach(async () => {
+      await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(sampleEvent);
+
+      await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          event_code: 'TDD-CONC-02',
+          name: 'Arijit Live Acoustic',
+          venue: 'Pune Arena',
+          category: 'concert',
+          event_date: '2026-12-28T19:00:00.000Z',
+          ticket_price: 1500.0,
+          seats_available: 250,
+        });
+    });
+
+    it('should filter events by category and price range', async () => {
+      const res = await request(app)
+        .get('/api/events/search?category=concert&min_price=1000&max_price=2000')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.events.length).toBe(1);
+      expect(res.body.events[0].event_code).toBe('TDD-CONC-02');
+    });
+
+    it('should search events by name and venue (case-insensitive)', async () => {
+      const res = await request(app)
+        .get('/api/events/search?name=incubyte&venue=ahmedabad')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.events.length).toBe(1);
+      expect(res.body.events[0].event_code).toBe('TDD-CONF-01');
+    });
+  });
+
+  describe('PUT /api/events/:id & DELETE /api/events/:id', () => {
+    let createdEventId;
+
+    beforeEach(async () => {
+      const created = await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(sampleEvent);
+      createdEventId = created.body.event.id;
+    });
+
+    it('should allow admin to update event details and keep same event_code', async () => {
+      const res = await request(app)
+        .put(`/api/events/${createdEventId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          event_code: 'TDD-CONF-01',
+          name: 'Updated Craft Summit',
+          venue: 'Pune Tech Park',
+          category: 'conference',
+          event_date: '2026-12-26T10:00:00.000Z',
+          ticket_price: 599.0,
+          seats_available: 120,
+        });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.event.name).toBe('Updated Craft Summit');
+      expect(res.body.event.venue).toBe('Pune Tech Park');
+    });
+
+    it('should reject updating event_code to another existing event code with 409', async () => {
+      await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          event_code: 'TDD-OTHER-99',
+          name: 'Other Event',
+          venue: 'Delhi',
+          category: 'sports',
+          event_date: '2026-12-30T10:00:00.000Z',
+          ticket_price: 300,
+          seats_available: 50,
+        });
+
+      const res = await request(app)
+        .put(`/api/events/${createdEventId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          ...sampleEvent,
+          event_code: 'TDD-OTHER-99',
+        });
+
+      expect(res.statusCode).toBe(409);
+    });
+
+    it('should forbid regular user from deleting an event with 403', async () => {
+      const res = await request(app)
+        .delete(`/api/events/${createdEventId}`)
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(res.statusCode).toBe(403);
+    });
+
+    it('should allow admin to delete an event and return 200', async () => {
+      const res = await request(app)
+        .delete(`/api/events/${createdEventId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toHaveProperty('message');
     });
   });
 });
