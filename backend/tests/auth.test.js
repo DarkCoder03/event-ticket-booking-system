@@ -11,7 +11,6 @@ describe('Auth API', () => {
 
   afterAll(async () => {
     await pool.query('DELETE FROM users WHERE email = $1', [testEmail]);
-    await pool.end();
   });
 
   describe('POST /api/auth/register', () => {
