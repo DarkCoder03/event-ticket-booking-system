@@ -36,4 +36,29 @@ async function registerUser({ name, email, password }) {
   return { user, token: signToken(user) };
 }
 
-module.exports = { registerUser };
+async function loginUser({ email, password }) {
+  if (!email || !password) {
+    throw new AppError('Email and password are required', 400);
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const result = await pool.query(
+    'SELECT id, name, email, role, password_hash FROM users WHERE email = $1',
+    [normalizedEmail]
+  );
+
+  const record = result.rows[0];
+  if (!record) {
+    throw new AppError('Invalid email or password', 401);
+  }
+
+  const isPasswordValid = await bcrypt.compare(password, record.password_hash);
+  if (!isPasswordValid) {
+    throw new AppError('Invalid email or password', 401);
+  }
+
+  const { password_hash, ...user } = record;
+  return { user, token: signToken(user) };
+}
+
+module.exports = { registerUser, loginUser };
