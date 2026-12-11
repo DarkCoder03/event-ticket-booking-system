@@ -4,10 +4,12 @@ const { authenticate, requireAdmin } = require('../middlewares/auth.middleware')
 
 const router = express.Router();
 
-// All event endpoints require authentication
 router.use(authenticate);
 
 router.post('/', requireAdmin, eventController.create);
 router.get('/', eventController.listUpcoming);
+router.get('/search', eventController.search);
+router.put('/:id', requireAdmin, eventController.update);
+router.delete('/:id', requireAdmin, eventController.remove);
 
 module.exports = router;

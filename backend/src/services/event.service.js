@@ -1,7 +1,7 @@
 const pool = require('../config/db');
 const { AppError } = require('../utils/errors');
 
-async function createEvent(payload) {
+function validateEventInput(payload) {
   const {
     event_code,
     name,
@@ -31,8 +31,12 @@ async function createEvent(payload) {
   if (!Number.isInteger(Number(seats_available)) || Number(seats_available) < 0) {
     throw new AppError('Seats available must be a non-negative integer', 400);
   }
+}
 
-  const normalizedCode = event_code.trim().toUpperCase();
+async function createEvent(payload) {
+  validateEventInput(payload);
+
+  const normalizedCode = payload.event_code.trim().toUpperCase();
 
   const existing = await pool.query(
     'SELECT id FROM events WHERE event_code = $1',
@@ -49,18 +53,17 @@ async function createEvent(payload) {
        RETURNING *`,
       [
         normalizedCode,
-        name.trim(),
-        venue.trim(),
-        category.trim().toLowerCase(),
-        event_date,
-        Number(ticket_price),
-        Number(seats_available),
+        payload.name.trim(),
+        payload.venue.trim(),
+        payload.category.trim().toLowerCase(),
+        payload.event_date,
+        Number(payload.ticket_price),
+        Number(payload.seats_available),
       ]
     );
 
     return result.rows[0];
   } catch (err) {
-    // Handle race-condition unique constraint violation at DB level
     if (err.code === '23505') {
       throw new AppError(`Event code '${normalizedCode}' already exists`, 409);
     }
@@ -77,4 +80,117 @@ async function getUpcomingEvents() {
   return result.rows;
 }
 
-module.exports = { createEvent, getUpcomingEvents };
+async function searchEvents(filters) {
+  const { name, venue, category, start_date, end_date, min_price, max_price } = filters;
+
+  const conditions = ['event_date > NOW()'];
+  const values = [];
+
+  if (name) {
+    values.push(`%${name.trim()}%`);
+    conditions.push(`name ILIKE $${values.length}`);
+  }
+
+  if (venue) {
+    values.push(`%${venue.trim()}%`);
+    conditions.push(`venue ILIKE $${values.length}`);
+  }
+
+  if (category) {
+    values.push(category.trim().toLowerCase());
+    conditions.push(`category = $${values.length}`);
+  }
+
+  if (start_date) {
+    values.push(start_date);
+    conditions.push(`event_date >= $${values.length}`);
+  }
+
+  if (end_date) {
+    values.push(end_date);
+    conditions.push(`event_date <= $${values.length}`);
+  }
+
+  if (min_price !== undefined && min_price !== '') {
+    values.push(Number(min_price));
+    conditions.push(`ticket_price >= $${values.length}`);
+  }
+
+  if (max_price !== undefined && max_price !== '') {
+    values.push(Number(max_price));
+    conditions.push(`ticket_price <= $${values.length}`);
+  }
+
+  const query = `
+    SELECT * FROM events
+    WHERE ${conditions.join(' AND ')}
+    ORDER BY event_date ASC
+  `;
+
+  const result = await pool.query(query, values);
+  return result.rows;
+}
+
+async function updateEvent(id, payload) {
+  validateEventInput(payload);
+
+  const eventId = Number(id);
+  const existingEvent = await pool.query('SELECT id FROM events WHERE id = $1', [eventId]);
+  if (existingEvent.rows.length === 0) {
+    throw new AppError('Event not found', 404);
+  }
+
+  const normalizedCode = payload.event_code.trim().toUpperCase();
+
+  // Reject if another event already uses this event_code
+  const codeConflict = await pool.query(
+    'SELECT id FROM events WHERE event_code = $1 AND id != $2',
+    [normalizedCode, eventId]
+  );
+  if (codeConflict.rows.length > 0) {
+    throw new AppError(`Event code '${normalizedCode}' is already in use by another event`, 409);
+  }
+
+  const result = await pool.query(
+    `UPDATE events
+     SET event_code = $1,
+         name = $2,
+         venue = $3,
+         category = $4,
+         event_date = $5,
+         ticket_price = $6,
+         seats_available = $7
+     WHERE id = $8
+     RETURNING *`,
+    [
+      normalizedCode,
+      payload.name.trim(),
+      payload.venue.trim(),
+      payload.category.trim().toLowerCase(),
+      payload.event_date,
+      Number(payload.ticket_price),
+      Number(payload.seats_available),
+      eventId,
+    ]
+  );
+
+  return result.rows[0];
+}
+
+async function deleteEvent(id) {
+  const result = await pool.query(
+    'DELETE FROM events WHERE id = $1 RETURNING id',
+    [Number(id)]
+  );
+  if (result.rows.length === 0) {
+    throw new AppError('Event not found', 404);
+  }
+}
+
+module.exports = {
+  createEvent,
+  getUpcomingEvents,
+  searchEvents,
+  updateEvent,
+  deleteEvent,
+};
