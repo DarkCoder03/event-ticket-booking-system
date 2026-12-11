@@ -142,7 +142,6 @@ async function updateEvent(id, payload) {
 
   const normalizedCode = payload.event_code.trim().toUpperCase();
 
-  // Reject if another event already uses this event_code
   const codeConflict = await pool.query(
     'SELECT id FROM events WHERE event_code = $1 AND id != $2',
     [normalizedCode, eventId]
@@ -178,13 +177,28 @@ async function updateEvent(id, payload) {
 }
 
 async function deleteEvent(id) {
-  const result = await pool.query(
-    'DELETE FROM events WHERE id = $1 RETURNING id',
-    [Number(id)]
-  );
-  if (result.rows.length === 0) {
+  const eventId = Number(id);
+
+  const eventRes = await pool.query('SELECT id, event_date FROM events WHERE id = $1', [eventId]);
+  if (eventRes.rows.length === 0) {
     throw new AppError('Event not found', 404);
   }
+
+  const activeBookings = await pool.query(
+    `SELECT COUNT(*)::int AS count
+     FROM bookings
+     WHERE event_id = $1 AND status = 'confirmed'`,
+    [eventId]
+  );
+
+  if (activeBookings.rows[0].count > 0 && new Date(eventRes.rows[0].event_date) > new Date()) {
+    throw new AppError(
+      'Cannot delete an upcoming event that has active confirmed bookings',
+      409
+    );
+  }
+
+  await pool.query('DELETE FROM events WHERE id = $1', [eventId]);
 }
 
 module.exports = {

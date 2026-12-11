@@ -28,3 +28,7 @@ CREATE TABLE IF NOT EXISTS bookings (
     status VARCHAR(20) NOT NULL DEFAULT 'confirmed' CHECK (status IN ('confirmed', 'cancelled')),
     booked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_user_idempotency
+  ON bookings(user_id, idempotency_key)
+  WHERE idempotency_key IS NOT NULL;

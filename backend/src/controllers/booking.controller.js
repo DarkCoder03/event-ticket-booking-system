@@ -2,12 +2,14 @@ const bookingService = require('../services/booking.service');
 
 async function book(req, res) {
   try {
-    const booking = await bookingService.bookTickets(
+    const idempotencyKey = req.headers['idempotency-key'] || null;
+    const { booking, replayed } = await bookingService.bookTickets(
       req.user.id,
       req.params.id,
-      req.body.tickets
+      req.body.tickets,
+      idempotencyKey
     );
-    return res.status(201).json({ booking });
+    return res.status(replayed ? 200 : 201).json({ booking });
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message || 'Internal server error' });
   }

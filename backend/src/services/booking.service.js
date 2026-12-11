@@ -1,16 +1,48 @@
 const pool = require('../config/db');
 const { AppError } = require('../utils/errors');
 
-async function bookTickets(userId, eventId, tickets) {
+let idempotencyColumnReady = false;
+
+async function ensureIdempotencySchema() {
+  if (idempotencyColumnReady) return;
+  await pool.query('ALTER TABLE bookings ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128)');
+  await pool.query(
+    `CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_user_idempotency
+     ON bookings(user_id, idempotency_key)
+     WHERE idempotency_key IS NOT NULL`
+  );
+  idempotencyColumnReady = true;
+}
+
+async function bookTickets(userId, eventId, tickets, idempotencyKey = null) {
   if (typeof tickets !== 'number' || !Number.isInteger(tickets) || tickets < 1) {
     throw new AppError('Tickets must be a whole number of at least 1', 400);
+  }
+
+  const cleanKey =
+    typeof idempotencyKey === 'string' && idempotencyKey.trim().length > 0
+      ? idempotencyKey.trim().slice(0, 128)
+      : null;
+
+  if (cleanKey) {
+    await ensureIdempotencySchema();
   }
 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    // Lock the event row to prevent concurrent overbooking
+    if (cleanKey) {
+      const existingBooking = await client.query(
+        'SELECT * FROM bookings WHERE user_id = $1 AND idempotency_key = $2',
+        [userId, cleanKey]
+      );
+      if (existingBooking.rows.length > 0) {
+        await client.query('COMMIT');
+        return { booking: existingBooking.rows[0], replayed: true };
+      }
+    }
+
     const eventRes = await client.query(
       'SELECT id, event_date, ticket_price, seats_available FROM events WHERE id = $1 FOR UPDATE',
       [Number(eventId)]
@@ -37,17 +69,33 @@ async function bookTickets(userId, eventId, tickets) {
       [tickets, event.id]
     );
 
-    const bookingRes = await client.query(
-      `INSERT INTO bookings (user_id, event_id, tickets, total_price, status)
-       VALUES ($1, $2, $3, $4, 'confirmed')
-       RETURNING *`,
-      [userId, event.id, tickets, totalPrice]
-    );
+    const bookingRes = cleanKey
+      ? await client.query(
+          `INSERT INTO bookings (user_id, event_id, tickets, total_price, status, idempotency_key)
+           VALUES ($1, $2, $3, $4, 'confirmed', $5)
+           RETURNING *`,
+          [userId, event.id, tickets, totalPrice, cleanKey]
+        )
+      : await client.query(
+          `INSERT INTO bookings (user_id, event_id, tickets, total_price, status)
+           VALUES ($1, $2, $3, $4, 'confirmed')
+           RETURNING *`,
+          [userId, event.id, tickets, totalPrice]
+        );
 
     await client.query('COMMIT');
-    return bookingRes.rows[0];
+    return { booking: bookingRes.rows[0], replayed: false };
   } catch (err) {
     await client.query('ROLLBACK');
+    if (err.code === '23505' && cleanKey) {
+      const fallback = await pool.query(
+        'SELECT * FROM bookings WHERE user_id = $1 AND idempotency_key = $2',
+        [userId, cleanKey]
+      );
+      if (fallback.rows.length > 0) {
+        return { booking: fallback.rows[0], replayed: true };
+      }
+    }
     throw err;
   } finally {
     client.release();
